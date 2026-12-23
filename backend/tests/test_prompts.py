@@ -47,3 +47,13 @@ def test_parse_questions_from_response_caps_at_three():
 def test_parse_questions_from_response_empty_input():
     assert parse_questions_from_response("") == []
     assert parse_questions_from_response("   \n  ") == []
+
+
+def test_suggest_questions_prompt_uses_known_popular_topics_only():
+    from backend.prompts import build_suggest_questions_user
+
+    plain = build_suggest_questions_user("overview")
+    assert build_suggest_questions_user("overview", popular_topics=" , nonsense") == plain
+    prompt = build_suggest_questions_user("overview", popular_topics="Setup, nonsense")
+    assert "installing, configuring, or running it" in prompt
+    assert "nonsense" not in prompt

@@ -18,6 +18,16 @@ def _fake_request(client_ip: str = "1.2.3.4", query_params: dict | None = None) 
     )
 
 
+class _EchoProvider:
+    """Provider stub that returns a fixed reply."""
+
+    def __init__(self, reply: str):
+        self.reply = reply
+
+    async def call_llm(self, *args, **kwargs):
+        return self.reply
+
+
 def test_analytics_distinct_id_prefers_valid_browser_id():
     browser_id = "019f5775-1877-72c2-8e4c-f90f9044ae4f"
     assert main._analytics_distinct_id({"distinct_id": browser_id}, "1.2.3.4") == browser_id
@@ -207,12 +217,14 @@ def test_chat_websocket_success_flow_captures_session_and_message_events(monkeyp
 
     monkeypatch.setattr(GitHubTools, "fetch_directory_tree_with_depth", fake_fetch_tree)
     monkeypatch.setattr(main.chat_service, "chat_with_repo", fake_chat_with_repo)
+    monkeypatch.setattr(main.ai_service, "_get_provider", lambda: _EchoProvider("overview"))
 
     with TestClient(main.app) as client:
         with client.websocket_connect("/octocat/Hello-World/chat") as websocket:
             websocket.send_json(
                 {
                     "type": "message",
+                    "from_suggestion": True,
                     "content": "What does this repo do?",
                     "history": [],
                     "explanation": "Existing overview",
@@ -234,6 +246,9 @@ def test_chat_websocket_success_flow_captures_session_and_message_events(monkeyp
     assert props["status"] == "success"
     assert props["response_chars"] == len("Hello world")
     assert props["time_to_first_token_ms"] is not None
+    assert props["topic"] == "overview"
+    assert props["from_suggestion"] is True
+    assert "What does this repo do?" not in str(mock_client.capture.call_args_list)
 
     mock_client.flush.assert_called()
 

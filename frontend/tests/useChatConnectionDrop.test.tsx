@@ -22,8 +22,11 @@ class FakeWebSocket extends EventTarget {
     });
   }
 
-  send() {
-    /* no-op: never replies, simulating a connection that drops mid-response */
+  sent: string[] = [];
+
+  // Never replies, simulating a connection that drops mid-response.
+  send(data: string) {
+    this.sent.push(data);
   }
 
   close(code = 1000, reason = '') {
@@ -58,8 +61,10 @@ test('a connection drop mid-response leaves a visible message instead of droppin
   });
 
   await act(async () => {
-    latestRef.current!.sendMessage('How does routing work?');
+    latestRef.current!.sendMessage('How does routing work?', true);
   });
+  const socket = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+  expect(JSON.parse(socket.sent[0]).from_suggestion).toBe(true);
   expect(latestRef.current!.isResponding).toBe(true);
 
   await act(async () => {

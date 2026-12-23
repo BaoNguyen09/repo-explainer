@@ -16,7 +16,7 @@ GEMINI_API_KEY: str = os.environ.get("GEMINI_API_KEY", "")
 # Which AI provider to use for explanations and file selection.
 # Supported values: "claude" (default), "gemini".
 AI_PROVIDER: str = os.environ.get("AI_PROVIDER", "claude")
-MODEL: str = os.environ.get("MODEL", "claude-haiku-4-5-20251001")
+MODEL: str = os.environ.get("MODEL", "claude-haiku-5-5")
 
 # CORS origins - comma-separated list of allowed origins
 # Default: localhost for development

@@ -145,7 +145,7 @@ docker run -p 8000:8000 \
 ```
 
 - The image uses `PORT` (default 8000); set `-e PORT=8000` or let your platform set it.
-- `MODEL` overrides the default model for the selected provider (e.g. `claude-haiku-4-5-20251001`, `gemini-2.0-flash`, `gemini-3-pro-preview`).
+- `MODEL` overrides the default model for the selected provider (e.g. `claude-haiku-5-5`, `gemini-2.0-flash`, `gemini-3-pro-preview`).
 - Run migrations before or after start (e.g. a separate job or init container): `alembic upgrade head` with the same `DATABASE_URL`.
 - See [backend/.env.example](backend/.env.example) for all env vars.
 

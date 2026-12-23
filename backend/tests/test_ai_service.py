@@ -3,6 +3,8 @@
 import asyncio
 
 from backend import ai_service
+from backend.ai.errors import AIResponseError
+from backend.schema import RepoInfo
 
 
 class _FakeProvider:
@@ -39,3 +41,15 @@ def test_suggest_questions_returns_three_when_complete(monkeypatch):
     )
     result = asyncio.run(ai_service.suggest_questions("some explanation"))
     assert result == ["How does routing work?", "Where is auth handled?", "Explain the test setup"]
+
+
+def test_explain_repo_returns_the_failure_reason(monkeypatch):
+    class _Refusing:
+        async def call_llm(self, *args, **kwargs):
+            raise AIResponseError("refusal", "The AI model declined to answer this request.")
+
+    monkeypatch.setattr(ai_service, "_get_provider", _Refusing)
+    result = asyncio.run(
+        ai_service.explain_repo(RepoInfo(owner="octocat", repo_name="Hello-World"), "context")
+    )
+    assert result == ("The AI model declined to answer this request.", False, "refusal")

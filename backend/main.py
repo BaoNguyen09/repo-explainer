@@ -279,6 +279,7 @@ async def explain_repo(
     files_failed_count: Optional[int] = None
     explanation_chars: Optional[int] = None
     stage = "github_validation"  # advanced as the pipeline progresses; reported on error
+    error_type: Optional[str] = None  # set when a step returns a reason instead of raising
     try:
         async with httpx.AsyncClient(follow_redirects=True) as client:
             res = await client.get(f"https://github.com/{owner}/{repo}")
@@ -297,7 +298,7 @@ async def explain_repo(
                 raise HTTPException(status_code=500, detail="Failed to fetch repository context")
 
             stage = "ai_generation"
-            explanation, success = await ai_service.explain_repo(
+            explanation, success, error_type = await ai_service.explain_repo(
                 repo_info,
                 repo_content,
                 instructions=instructions,
@@ -373,7 +374,7 @@ async def explain_repo(
             explanation_chars=explanation_chars,
             instructions_present=instructions_present,
             error_stage=stage,
-            error_type=type(e).__name__,
+            error_type=error_type or type(e).__name__,
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -436,7 +437,7 @@ async def _run_stream_pipeline(
                 return
 
             pipeline_stage = "ai_generation"
-            explanation, success = await ai_service.explain_repo(
+            explanation, success, error_type = await ai_service.explain_repo(
                 repo_info,
                 repo_content,
                 instructions=instructions,
@@ -451,6 +452,7 @@ async def _run_stream_pipeline(
                     files_read_count=files_read_count,
                     instructions_present=instructions_present,
                     error_stage=pipeline_stage,
+                    error_type=error_type,
                 )
                 queue.put_nowait({"error": _user_facing_error(explanation or "Failed to generate explanation")})
                 return

@@ -3,11 +3,29 @@
 import asyncio
 from typing import Awaitable, Callable, TypeVar
 
+import anthropic
 import httpx
 
 from backend import env, utils
+from backend.ai import errors
 
 T = TypeVar("T")
+
+# A second attempt cannot fix these, so fail at once.
+PERMANENT_REASONS = {
+    errors.CREDITS_EXHAUSTED,
+    errors.SPEND_LIMIT,
+    errors.AUTH,
+    errors.MODEL_NOT_FOUND,
+    errors.PROMPT_TOO_LONG,
+}
+TRANSIENT_REASONS = {
+    errors.RATE_LIMITED,
+    errors.OVERLOADED,
+    errors.TIMEOUT,
+    errors.CONNECTION,
+    errors.SERVER_ERROR,
+}
 
 RETRYABLE_ERROR_MARKERS = (
     "429",
@@ -31,6 +49,13 @@ RETRYABLE_ERROR_MARKERS = (
 
 def is_retryable_ai_error(exc: Exception) -> bool:
     """Best-effort detection for transient provider/API failures."""
+    if isinstance(exc, errors.AIResponseError):
+        return False
+    reason = errors.ai_error_reason(exc)
+    if reason in PERMANENT_REASONS:
+        return False
+    if isinstance(exc, anthropic.APIError):
+        return reason in TRANSIENT_REASONS
     if isinstance(exc, (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)):
         return True
 

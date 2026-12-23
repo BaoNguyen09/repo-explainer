@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { DISCORD_URL } from '../../config/links';
 import { FiArrowRight } from 'react-icons/fi';
 import githubIcon from '../../assets/github.svg';
 import { formatCreatedLabel, listRecentRepos } from '../../utils/repoStorage';
@@ -146,7 +147,14 @@ export function DesktopHome({ theme, onToggleTheme, error, defaultQuery, onSubmi
             </div>
           </form>
 
-          {error && <p className="dh-error">{error}</p>}
+          {error && (
+            <p className="dh-error">
+              {error}{' · '}
+              <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+                Tell me on Discord
+              </a>
+            </p>
+          )}
 
           <div className="dh-examples">
             <p className="dh-examples-label">Try an example</p>
@@ -207,10 +215,14 @@ export function DesktopHome({ theme, onToggleTheme, error, defaultQuery, onSubmi
         <div className="dh-footer-content">
           <p>
             Feedback?{' '}
+            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+              Join the Discord
+            </a>
+            ,{' '}
             <a href="https://x.com/BaoNguyen0905" target="_blank" rel="noopener noreferrer">
               DM me on X
-            </a>{' '}
-            or{' '}
+            </a>
+            , or{' '}
             <a href="https://github.com/BaoNguyen09/repo-explainer/issues" target="_blank" rel="noopener noreferrer">
               open an issue
             </a>

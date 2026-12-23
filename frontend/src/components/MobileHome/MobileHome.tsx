@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { DISCORD_URL } from '../../config/links';
 import { FiArrowRight } from 'react-icons/fi';
 import githubIcon from '../../assets/github.svg';
 import { formatCreatedLabel, listRecentRepos } from '../../utils/repoStorage';
@@ -133,7 +134,14 @@ export function MobileHome({ theme, onToggleTheme, error, defaultQuery, onSubmit
           </button>
         </form>
 
-        {error && <p className="mh-error">{error}</p>}
+        {error && (
+          <p className="mh-error">
+            {error}{' · '}
+            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+              Tell me on Discord
+            </a>
+          </p>
+        )}
 
         <div className="mh-examples">
           <button
@@ -200,6 +208,12 @@ export function MobileHome({ theme, onToggleTheme, error, defaultQuery, onSubmit
       <div className="mh-footer">
         <div className="mh-footer-divider" />
         <div className="mh-footer-content">
+          <p>
+            Feedback?{' '}
+            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+              Join the Discord
+            </a>
+          </p>
           <p>
             Made by{' '}
             <a

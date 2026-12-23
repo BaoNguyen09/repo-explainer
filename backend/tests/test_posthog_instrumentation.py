@@ -126,7 +126,7 @@ def test_stream_pipeline_ai_failure_captures_error_event(monkeypatch):
         return "some context", True, 5, 2, 0
 
     async def fake_explain_repo(repo, content, instructions=None, status_callback=None):
-        return "model overloaded", False
+        return "model overloaded", False, "overloaded"
 
     monkeypatch.setattr(GitHubTools, "get_default_branch", fake_get_default_branch)
     monkeypatch.setattr(GitHubTools, "get_repo_context", fake_get_repo_context)
@@ -143,7 +143,39 @@ def test_stream_pipeline_ai_failure_captures_error_event(monkeypatch):
     props = kwargs["properties"]
     assert props["status"] == "error"
     assert props["error_stage"] == "ai_generation"
+    assert props["error_type"] == "overloaded"
     assert props["tree_file_count"] == 5
+
+
+def test_explain_endpoint_ai_failure_records_the_reason(monkeypatch):
+    """The plain endpoint used to record "HTTPException" for every AI failure."""
+    mock_client = MagicMock()
+    monkeypatch.setattr(main, "posthog_client", mock_client)
+
+    async def fake_get(self, url, **kwargs):
+        return SimpleNamespace(raise_for_status=lambda: None)
+
+    async def fake_get_default_branch(self, repo):
+        return "main"
+
+    async def fake_get_repo_context(self, repo, status_callback=None):
+        return "some context", True, 5, 2, 0
+
+    async def fake_explain_repo(repo, content, instructions=None, status_callback=None):
+        return "Your credit balance is too low", False, "credits_exhausted"
+
+    monkeypatch.setattr(main.httpx.AsyncClient, "get", fake_get)
+    monkeypatch.setattr(GitHubTools, "get_default_branch", fake_get_default_branch)
+    monkeypatch.setattr(GitHubTools, "get_repo_context", fake_get_repo_context)
+    monkeypatch.setattr(main.ai_service, "explain_repo", fake_explain_repo)
+
+    assert TestClient(main.app).get("/octocat/Hello-World").status_code == 500
+
+    errors = [
+        c.kwargs["properties"] for c in mock_client.capture.call_args_list
+        if c.kwargs["event"] == "repo_explained"
+    ]
+    assert [e["error_type"] for e in errors] == ["credits_exhausted"]
 
 
 def test_track_event_never_raises_when_capture_fails(monkeypatch):

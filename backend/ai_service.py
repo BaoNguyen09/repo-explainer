@@ -1,6 +1,7 @@
 from typing import Callable, List, Optional, Tuple
 
 from backend import env, utils
+from backend.ai.errors import ai_error_reason
 from backend.ai.providers.base import LLMProvider
 from backend.ai.retry import with_ai_retry
 from backend.ai.providers.claude import ClaudeProvider
@@ -129,12 +130,12 @@ async def explain_repo(
     repo_context: str,
     instructions: Optional[str] = None,
     status_callback: Optional[Callable[[str], None]] = None,
-) -> Tuple[str, bool]:
+) -> Tuple[str, bool, Optional[str]]:
     """
     Send repo context to the configured provider and get an explanation.
 
-    This function keeps the original ClaudeService.explain_repo signature so
-    callers in main.py and tests can switch over without logic changes.
+    Returns (text, success, error_reason). On failure, text is the raw error message and
+    error_reason is a short label that is safe to send to analytics.
     """
     repo_name = f"{repo.owner}/{repo.repo_name}"
     prompt = build_user_prompt(repo_name, repo_context, instructions)
@@ -151,10 +152,10 @@ async def explain_repo(
             "explain_repo",
             lambda: provider.call_llm(SYSTEM_PROMPT, prompt, max_tokens=10_000),
         )
-        return text, True
+        return text, True, None
     except Exception as e:
         utils.logger.exception("ai_service.explain_repo(): %s", e)
-        return str(e), False
+        return str(e), False, ai_error_reason(e)
 
 
 async def suggest_questions(explanation: str, tree: str = "") -> List[str]:

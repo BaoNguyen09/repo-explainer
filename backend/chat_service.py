@@ -178,23 +178,17 @@ async def chat_with_repo(
     utils.logger.warning("chat_service: max tool rounds (%d) reached, forcing text response", max_rounds)
     await _notify(status_callback, "thinking")
 
-    if chunk_callback:
-        return await with_ai_retry(
-            "chat_with_repo.stream_llm",
-            lambda: provider.stream_llm(
-                system=system,
-                messages=messages,
-                on_chunk=chunk_callback,
-                max_tokens=4096,
-            ),
-        )
-    final = await with_ai_retry(
-        "chat_with_repo.final_call_llm_with_tools",
-        lambda: provider.call_llm_with_tools(
+    async def discard_chunk(_: str) -> None:
+        return None
+
+    # Pass the tools even though no more calls are allowed: the history holds tool blocks.
+    return await with_ai_retry(
+        "chat_with_repo.stream_llm",
+        lambda: provider.stream_llm(
             system=system,
             messages=messages,
-            tools=[],
+            on_chunk=chunk_callback or discard_chunk,
             max_tokens=4096,
+            tools=CHAT_TOOLS,
         ),
     )
-    return final.get("content", "I ran out of tool rounds. Please try a more specific question.")

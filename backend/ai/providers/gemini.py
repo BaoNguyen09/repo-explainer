@@ -50,8 +50,9 @@ class GeminiProvider(LLMProvider):
         messages: list[dict[str, Any]],
         on_chunk: StreamCallback,
         max_tokens: int = 4096,
+        tools: Optional[list[dict[str, Any]]] = None,
     ) -> str:
-        """Stream a plain-text Gemini response when no tool use is needed."""
+        """Stream a plain-text Gemini response. `tools` is unused: only Claude needs it here."""
         if not self._api_key:
             raise RuntimeError("GEMINI_API_KEY is not set but Gemini provider is selected")
 

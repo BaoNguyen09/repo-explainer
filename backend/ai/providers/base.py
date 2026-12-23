@@ -21,6 +21,7 @@ class LLMProvider(Protocol):
         messages: list[dict[str, Any]],
         on_chunk: StreamCallback,
         max_tokens: int = 4096,
+        tools: list[dict[str, Any]] | None = None,
     ) -> str:
         ...
 

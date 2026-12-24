@@ -4,13 +4,10 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
-from backend import env
 from backend.ai.providers.gemini import _is_retryable_gemini_error
 from backend.ai.retry import is_retryable_ai_error, with_ai_retry
 from backend.main import (
-    _chat_rate_windows,
     _is_allowed_ws_origin,
-    _is_chat_rate_limited,
     _validate_chat_history,
     _validate_chat_style,
     app,
@@ -69,25 +66,6 @@ def test_websocket_origin_policy_rejects_unconfigured_browser_origin():
         assert _is_allowed_ws_origin(None)
     finally:
         origins[:] = original
-
-
-def test_chat_rate_limiter_limits_by_client_and_window():
-    """Chat turns should be capped per client in a sliding window."""
-    original_limit = env.CHAT_WS_RATE_LIMIT_MESSAGES
-    original_window = env.CHAT_WS_RATE_LIMIT_WINDOW_SECONDS
-    client_id = "test-client"
-    try:
-        env.CHAT_WS_RATE_LIMIT_MESSAGES = 2
-        env.CHAT_WS_RATE_LIMIT_WINDOW_SECONDS = 60
-        _chat_rate_windows.pop(client_id, None)
-
-        assert not _is_chat_rate_limited(client_id)
-        assert not _is_chat_rate_limited(client_id)
-        assert _is_chat_rate_limited(client_id)
-    finally:
-        env.CHAT_WS_RATE_LIMIT_MESSAGES = original_limit
-        env.CHAT_WS_RATE_LIMIT_WINDOW_SECONDS = original_window
-        _chat_rate_windows.pop(client_id, None)
 
 
 def test_chat_websocket_requires_explanation_before_answering():

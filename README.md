@@ -101,6 +101,14 @@ Run the backend API first so the frontend can talk to it; use the same `VITE_BAC
 - **`GET /{owner}/{repo}?instructions=...`** -- Optional one-shot JSON response (same payload as the final `result` event). Useful for scripts or clients that don’t need streaming.
 - **`WS /{owner}/{repo}/chat`** -- Follow-up chat endpoint used by the frontend. Browser origins must match `CORS_ORIGINS`, and optional GitHub tokens should be sent in the JSON message payload, not in the URL.
 
+- **`GET /usage`** -- What the visitor can still do today, with a message to show when their share is low, used up or paused.
+
+### Usage limits
+
+The site shares one small daily AI budget between all visitors. A chat message costs 1 point and an explanation costs 3. `DAILY_POINT_BUDGET` (default 300) caps the whole site. Each visitor gets 60 points a day, then 20 once 60% of the budget is gone, then 6 once 90% is gone. One IP address gets 120. Failed requests are refunded, and counts reset at midnight UTC.
+
+Set `REDIS_URL` to keep the counts when the server restarts. Without it, the server counts in memory. The rules are in [backend/usage_limits.py](backend/usage_limits.py).
+
 ## One-command local dev (Docker)
 
 Run backend, frontend, and Postgres with a single command (from repo root):

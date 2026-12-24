@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { DISCORD_URL } from '../../config/links';
 import { FiArrowRight } from 'react-icons/fi';
+import { UsageNotice } from '../UsageNotice';
 import githubIcon from '../../assets/github.svg';
 import { formatCreatedLabel, listRecentRepos } from '../../utils/repoStorage';
 import './DesktopHome.css';
@@ -147,6 +148,7 @@ export function DesktopHome({ theme, onToggleTheme, error, defaultQuery, onSubmi
             </div>
           </form>
 
+          {!error && <UsageNotice />}
           {error && (
             <p className="dh-error">
               {error}{' · '}

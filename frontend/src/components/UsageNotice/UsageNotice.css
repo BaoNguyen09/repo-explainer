@@ -1,0 +1,28 @@
+.usage-notice {
+  margin: 12px 0 0 0;
+  padding: 8px 12px;
+  border: 2px solid var(--color-accent);
+  border-radius: 10px;
+  background-color: var(--color-bg-elevated);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.usage-notice-reached,
+.usage-notice-paused {
+  border-color: var(--color-error-text);
+}
+
+.usage-count {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+/* The chat composers already space their children. */
+.dcp-composer .usage-notice,
+.mcs-composer .usage-notice {
+  margin-top: 0;
+}

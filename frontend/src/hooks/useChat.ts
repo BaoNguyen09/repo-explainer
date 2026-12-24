@@ -195,7 +195,8 @@ export function useChat(owner: string, repo: string, explanation: string, defaul
                 ...toolMessages,
                 {
                   role: 'assistant',
-                  content: `**Error:** ${data.detail || 'Something went wrong.'}`,
+                  // A used-up share is not a fault, so it does not read as an error.
+                  content: data.code === 'limit' ? data.detail : `**Error:** ${data.detail || 'Something went wrong.'}`,
                   timestamp: new Date().toISOString(),
                 },
               ];

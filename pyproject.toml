@@ -23,6 +23,7 @@ dependencies = [
     "alembic>=1.13.0",
     "apscheduler>=3.10.0",
     "posthog>=3.0.0",
+    "redis>=6.0.0",
 ]
 
 [project.optional-dependencies]

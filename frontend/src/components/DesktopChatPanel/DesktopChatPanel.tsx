@@ -4,6 +4,7 @@ import { useChat } from '../../hooks/useChat';
 import { useSuggestedQuestions } from '../../hooks/useSuggestedQuestions';
 import { track } from '../../config/analytics';
 import { MarkdownRenderer } from '../MarkdownRenderer';
+import { UsageNotice } from '../UsageNotice';
 import './DesktopChatPanel.css';
 
 interface DesktopChatPanelProps {
@@ -158,6 +159,7 @@ export function DesktopChatPanel({
             ))}
           </div>
         )}
+        <UsageNotice refreshKey={isResponding} showRemaining />
         <div className="dcp-input-box">
           <textarea
             ref={textareaRef}

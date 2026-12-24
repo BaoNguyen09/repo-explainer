@@ -1,14 +1,15 @@
 import asyncio
-from collections import defaultdict, deque
 import json
 import re
 import time
+from dataclasses import asdict
 from typing import Any, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from starlette.websockets import WebSocketState
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -18,7 +19,7 @@ from posthog import Posthog
 from backend import GitHubTools
 from backend import ai_service
 from backend import chat_service
-from backend import env, utils
+from backend import env, usage_limits, utils
 from backend.schema import ModelResponse, RepoInfo, SuggestedQuestionsRequest
 
 # —— PostHog analytics (no-op when API key is absent) ——
@@ -159,6 +160,34 @@ def _track_chat_message(
         utils.logger.exception("track_event: failed to capture chat_message")
 
 
+def _track_usage_limited(visitor: str, client_ip: str, action: str, reason: Optional[str]) -> None:
+    """Record a usage_limited event in PostHog (no-op if client is disabled)."""
+    if not posthog_client:
+        return
+    try:
+        posthog_client.capture(
+            distinct_id=visitor,
+            event="usage_limited",
+            properties={"client_ip": client_ip, "action": action, "reason": reason},
+        )
+    except Exception:
+        utils.logger.exception("track_event: failed to capture usage_limited")
+
+
+def _visitor(request: Request) -> tuple[str, str]:
+    """Return the (visitor id, IP address) pair that usage limits count against."""
+    client_ip = get_remote_address(request)
+    return _analytics_distinct_id(request.query_params, client_ip), client_ip
+
+
+async def _spend(action: str, visitor: str, client_ip: str) -> usage_limits.Decision:
+    """Take the points for one request, and record the visitors who are turned away."""
+    decision = await usage_limits.spend(action, visitor, client_ip)
+    if not decision.allowed:
+        _track_usage_limited(visitor, client_ip, action, decision.reason)
+    return decision
+
+
 def _user_facing_error(msg: str) -> str:
     """Map known API/backend errors to user-friendly messages; pass through the rest."""
     if not msg:
@@ -225,30 +254,12 @@ def _is_allowed_ws_origin(origin: Optional[str]) -> bool:
     return origin in origins
 
 
-def _is_chat_rate_limited(client_id: str) -> bool:
-    """Sliding-window limiter for paid chat turns across WebSocket connections."""
-    now = time.monotonic()
-    window = max(env.CHAT_WS_RATE_LIMIT_WINDOW_SECONDS, 1)
-    limit = max(env.CHAT_WS_RATE_LIMIT_MESSAGES, 1)
-    bucket = _chat_rate_windows[client_id]
-
-    while bucket and now - bucket[0] > window:
-        bucket.popleft()
-
-    if len(bucket) >= limit:
-        return True
-
-    bucket.append(now)
-    return False
-
-
 limiter = Limiter(key_func=get_remote_address)
 app = FastAPI()
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 origins = [origin.strip() for origin in env.CORS_ORIGINS.split(",") if origin.strip()]
-_chat_rate_windows: dict[str, deque[float]] = defaultdict(deque)
 
 app.add_middleware(
     CORSMiddleware,
@@ -273,6 +284,12 @@ def root():
     return "Welcome to Repo Explainer!"
 
 
+@app.get("/usage")
+async def usage(request: Request):
+    """What this visitor can still do today, so the frontend can warn them early."""
+    return asdict(await usage_limits.get_usage(*_visitor(request)))
+
+
 @app.get(
     "/{owner}/{repo}",
     responses={
@@ -281,7 +298,7 @@ def root():
         500: {"description": "Internal server error"},
     },
 )
-@limiter.limit("20/day")
+@limiter.limit("100/day")  # Stops scripts. usage_limits.py holds the real limit.
 async def explain_repo(
     request: Request,
     owner: str,
@@ -289,6 +306,13 @@ async def explain_repo(
     ref: Optional[str] = None,
     instructions: Optional[str] = Query(None),
 ):
+    visitor = _visitor(request)
+    decision = await _spend(usage_limits.EXPLAIN, *visitor)
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=429, detail=decision.message, headers={"Retry-After": str(decision.retry_after)}
+        )
+
     start = time.perf_counter()
     instructions_present = bool(instructions and instructions.strip())
     tree_file_count: Optional[int] = None
@@ -353,6 +377,7 @@ async def explain_repo(
                 suggested_questions=suggested_questions,
             )
     except httpx.HTTPStatusError as e:
+        await usage_limits.refund(usage_limits.EXPLAIN, *visitor)
         status_code = e.response.status_code
         error_messages = {
             403: f"Repository '{owner}/{repo}' is private or access is forbidden.",
@@ -380,6 +405,7 @@ async def explain_repo(
             detail=detail,
         )
     except Exception as e:
+        await usage_limits.refund(usage_limits.EXPLAIN, *visitor)
         utils.logger.exception("Error in explain_repo(): %s", e)
         duration_ms = (time.perf_counter() - start) * 1000
         track_event(
@@ -526,6 +552,18 @@ async def _stream_generator(
     request: Request,
 ) -> Any:
     """Yield SSE events: status (stage), then result or error."""
+    visitor = _visitor(request)
+    decision = await _spend(usage_limits.EXPLAIN, *visitor)
+    if not decision.allowed:
+        # A 429 status would reach the browser's EventSource as a bare connection error.
+        yield _sse_event("error", {"detail": decision.message, "code": "limit"})
+        return
+
+    async def failed(detail: str) -> str:
+        # A visitor who closes the page never gets here, so that request still counts.
+        await usage_limits.refund(usage_limits.EXPLAIN, *visitor)
+        return _sse_event("error", {"detail": detail})
+
     yield _sse_event("status", {"stage": "validating"})
     try:
         async with httpx.AsyncClient(follow_redirects=True) as client:
@@ -539,10 +577,10 @@ async def _stream_generator(
             429: "Too many requests to GitHub. Please try again later.",
         }
         detail = error_messages.get(status_code, f"Error accessing repository (HTTP {status_code})")
-        yield _sse_event("error", {"detail": detail})
+        yield await failed(detail)
         return
     except Exception:
-        yield _sse_event("error", {"detail": "Could not validate repository."})
+        yield await failed("Could not validate repository.")
         return
 
     queue: asyncio.Queue = asyncio.Queue()
@@ -553,14 +591,14 @@ async def _stream_generator(
             try:
                 item = await asyncio.wait_for(queue.get(), timeout=300.0)
             except asyncio.TimeoutError:
-                yield _sse_event("error", {"detail": "Request timed out."})
+                yield await failed("Request timed out.")
                 break
 
             if isinstance(item, str):
                 yield _sse_event("status", {"stage": item})
             elif isinstance(item, dict):
                 if item.get("error"):
-                    yield _sse_event("error", {"detail": item["error"]})
+                    yield await failed(item["error"])
                     break
                 if item.get("done") and "result" in item:
                     result = item["result"]
@@ -588,6 +626,8 @@ async def suggested_questions(
     explanation = (body.explanation or "").strip()
     if not explanation:
         raise HTTPException(status_code=400, detail="Explanation is required.")
+    if (await usage_limits.get_usage(*_visitor(request))).level == "paused":
+        return {"questions": []}
     questions = await ai_service.suggest_questions(explanation)
     return {"questions": questions}
 
@@ -640,24 +680,6 @@ async def chat_websocket(
                 continue
 
             messages_processed += 1
-            if messages_processed > env.CHAT_WS_MAX_MESSAGES_PER_CONNECTION:
-                await websocket.send_json(
-                    {
-                        "type": "error",
-                        "detail": "Chat message limit reached for this connection. Please reconnect to continue.",
-                    }
-                )
-                await websocket.close(code=1008, reason="Connection chat limit reached")
-                return
-
-            if _is_chat_rate_limited(client_ip):
-                await websocket.send_json(
-                    {
-                        "type": "error",
-                        "detail": "Chat rate limit exceeded. Please try again shortly.",
-                    }
-                )
-                continue
 
             try:
                 content = (data.get("content") or "").strip()
@@ -689,6 +711,11 @@ async def chat_websocket(
                         "detail": "No repository explanation found. Please generate the overview first.",
                     }
                 )
+                continue
+
+            decision = await _spend(usage_limits.CHAT, distinct_id, client_ip)
+            if not decision.allowed:
+                await websocket.send_json({"type": "error", "detail": decision.message, "code": "limit"})
                 continue
 
             repo_info = RepoInfo(owner=owner, repo_name=repo)
@@ -743,6 +770,10 @@ async def chat_websocket(
                 )
             except Exception as e:
                 utils.logger.exception("Chat pipeline error for %s/%s from %s: %s", owner, repo, client_ip, e)
+                # Refund first: the page reads its remaining share as soon as this error arrives.
+                # A visitor who left gets no refund, because the answer was already being paid for.
+                if websocket.application_state == WebSocketState.CONNECTED:
+                    await usage_limits.refund(usage_limits.CHAT, distinct_id, client_ip)
                 await websocket.send_json({"type": "error", "detail": _user_facing_error(str(e))})
                 total_ms = (time.perf_counter() - msg_start) * 1000
                 _track_chat_message(
@@ -775,7 +806,7 @@ async def chat_websocket(
         500: {"description": "Internal server error"},
     },
 )
-@limiter.limit("20/day")
+@limiter.limit("100/day")  # Stops scripts. usage_limits.py holds the real limit.
 async def explain_repo_stream(
     request: Request,
     owner: str,

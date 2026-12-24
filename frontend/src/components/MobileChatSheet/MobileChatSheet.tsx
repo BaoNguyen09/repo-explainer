@@ -4,6 +4,7 @@ import { useChat } from '../../hooks/useChat';
 import { useSuggestedQuestions } from '../../hooks/useSuggestedQuestions';
 import { track } from '../../config/analytics';
 import { MarkdownRenderer } from '../MarkdownRenderer';
+import { UsageNotice } from '../UsageNotice';
 import './MobileChatSheet.css';
 
 interface MobileChatSheetProps {
@@ -159,6 +160,7 @@ export function MobileChatSheet({
               ))}
             </div>
           )}
+          <UsageNotice refreshKey={isResponding} showRemaining />
           <div className="mcs-input-box">
             <textarea
               ref={textareaRef}

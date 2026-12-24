@@ -36,7 +36,11 @@ CHAT_MAX_MESSAGE_LENGTH: int = int(os.environ.get("CHAT_MAX_MESSAGE_LENGTH", "10
 # Set this from the most common `topic` values on typed questions in PostHog.
 CHAT_POPULAR_TOPICS: str = os.environ.get("CHAT_POPULAR_TOPICS", "")
 CHAT_MAX_TOOL_ROUNDS: int = int(os.environ.get("CHAT_MAX_TOOL_ROUNDS", "5"))
-CHAT_WS_MAX_MESSAGES_PER_CONNECTION: int = int(os.environ.get("CHAT_WS_MAX_MESSAGES_PER_CONNECTION", "20"))
-CHAT_WS_RATE_LIMIT_MESSAGES: int = int(os.environ.get("CHAT_WS_RATE_LIMIT_MESSAGES", "30"))
-CHAT_WS_RATE_LIMIT_WINDOW_SECONDS: int = int(os.environ.get("CHAT_WS_RATE_LIMIT_WINDOW_SECONDS", "60"))
 AI_SERVICE_MAX_RETRIES: int = int(os.environ.get("AI_SERVICE_MAX_RETRIES", "3"))
+
+# Usage limits (see usage_limits.py)
+# Leave REDIS_URL empty to count in memory. Counts then reset when the server restarts.
+REDIS_URL: str = os.environ.get("REDIS_URL", "")
+# A chat message costs 1 point and an explanation costs 3.
+DAILY_POINT_BUDGET: int = int(os.environ.get("DAILY_POINT_BUDGET", "300"))
+REQUESTS_PER_MINUTE: int = int(os.environ.get("REQUESTS_PER_MINUTE", "5"))

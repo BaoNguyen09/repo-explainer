@@ -32,6 +32,9 @@ CACHE_TTL_DAYS: int = int(os.environ.get("CACHE_TTL_DAYS", "7"))
 
 # Chat
 CHAT_MAX_MESSAGE_LENGTH: int = int(os.environ.get("CHAT_MAX_MESSAGE_LENGTH", "1000"))
+# Comma-separated chat topics (see CHAT_TOPICS in prompts.py) to favour in suggested questions.
+# Set this from the most common `topic` values on typed questions in PostHog.
+CHAT_POPULAR_TOPICS: str = os.environ.get("CHAT_POPULAR_TOPICS", "")
 CHAT_MAX_TOOL_ROUNDS: int = int(os.environ.get("CHAT_MAX_TOOL_ROUNDS", "5"))
 CHAT_WS_MAX_MESSAGES_PER_CONNECTION: int = int(os.environ.get("CHAT_WS_MAX_MESSAGES_PER_CONNECTION", "20"))
 CHAT_WS_RATE_LIMIT_MESSAGES: int = int(os.environ.get("CHAT_WS_RATE_LIMIT_MESSAGES", "30"))

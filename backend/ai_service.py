@@ -13,11 +13,13 @@ from backend.prompts import (
     parse_paths_from_response,
     SUGGEST_QUESTIONS_SYSTEM,
     build_suggest_questions_user,
+    CHAT_TOPIC_SYSTEM,
+    parse_chat_topic,
     parse_questions_from_response,
 )
 from backend.schema import RepoInfo
 
-__all__ = ["get_files_to_explore", "explain_repo", "suggest_questions"]
+__all__ = ["get_files_to_explore", "explain_repo", "suggest_questions", "classify_chat_topic"]
 
 
 _provider: Optional[LLMProvider] = None
@@ -170,7 +172,7 @@ async def suggest_questions(explanation: str, tree: str = "") -> List[str]:
             "suggest_questions",
             lambda: provider.call_llm(
                 SUGGEST_QUESTIONS_SYSTEM,
-                build_suggest_questions_user(explanation, tree),
+                build_suggest_questions_user(explanation, tree, env.CHAT_POPULAR_TOPICS),
                 max_tokens=500,
                 thinking_level="low",
             ),
@@ -189,3 +191,18 @@ async def suggest_questions(explanation: str, tree: str = "") -> List[str]:
         utils.logger.warning("ai_service.suggest_questions failed: %s, falling back to empty list", e)
         return []
 
+
+async def classify_chat_topic(question: str) -> Optional[str]:
+    """Label a chat question with a topic from CHAT_TOPICS, or None if labelling failed.
+
+    Analytics stores only this label. There is no retry: a missing label is harmless.
+    """
+    try:
+        response = await _get_provider().call_llm(
+            CHAT_TOPIC_SYSTEM, question, max_tokens=500, thinking_level="low"
+        )
+        return parse_chat_topic(response)
+    except Exception as e:
+        # Log the type only. Provider errors can quote the question.
+        utils.logger.warning("ai_service.classify_chat_topic failed: %s", type(e).__name__)
+        return None

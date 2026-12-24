@@ -13,7 +13,7 @@ interface UseChatReturn {
   status: ChatStatus | null;
   isResponding: boolean;
   connectionState: ConnectionState;
-  sendMessage: (content: string) => void;
+  sendMessage: (content: string, fromSuggestion?: boolean) => void;
   clearMessages: () => void;
 }
 
@@ -259,7 +259,7 @@ export function useChat(owner: string, repo: string, explanation: string, defaul
   }, [connect, cleanup]);
 
   const sendMessage = useCallback(
-    (content: string) => {
+    (content: string, fromSuggestion = false) => {
       if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN || !explanation) return;
 
       const trimmed = content.trim();
@@ -291,6 +291,7 @@ export function useChat(owner: string, repo: string, explanation: string, defaul
           history: outboundHistory,
           explanation,
           style: CHAT_STYLE,
+          from_suggestion: fromSuggestion,
         }),
       );
     },

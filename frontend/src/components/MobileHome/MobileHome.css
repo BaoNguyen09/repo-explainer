@@ -184,6 +184,11 @@
   font-size: 14px;
 }
 
+.mh-error a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .mh-examples {
   margin-top: 24px;
   border: 2px solid var(--color-border);
@@ -348,6 +353,10 @@
   margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
+}
+
+.mh-footer-content p + p {
+  margin-top: 6px;
 }
 
 .mh-footer-content a {

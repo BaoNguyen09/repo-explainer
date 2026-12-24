@@ -62,7 +62,7 @@ export function MobileChatSheet({
   const send = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || isResponding || connectionState !== 'open') return;
-    sendMessage(trimmed);
+    sendMessage(trimmed, suggestions.includes(trimmed));
     setInput('');
   };
 

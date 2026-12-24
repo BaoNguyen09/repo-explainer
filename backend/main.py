@@ -128,8 +128,13 @@ def _track_chat_message(
     time_to_first_token_ms: Optional[float],
     total_ms: float,
     response_chars: int,
+    topic: Optional[str] = None,
+    from_suggestion: bool = False,
 ) -> None:
-    """Record a chat_message event in PostHog (no-op if client is disabled). Metadata only, never message content."""
+    """Record a chat_message event in PostHog (no-op if client is disabled).
+
+    Metadata only, never message content. `topic` must be a label from prompts.CHAT_TOPICS.
+    """
     if not posthog_client:
         return
     try:
@@ -146,6 +151,8 @@ def _track_chat_message(
                 "time_to_first_token_ms": time_to_first_token_ms,
                 "total_ms": total_ms,
                 "response_chars": response_chars,
+                "topic": topic,
+                "from_suggestion": from_suggestion,
             },
         )
     except Exception:
@@ -164,6 +171,16 @@ def _user_facing_error(msg: str) -> str:
     if "rate limit" in msg_lower or "429" in msg:
         return "Rate limit exceeded. Please try again later."
     return msg
+
+
+async def _finished_topic(task: Optional[asyncio.Task]) -> Optional[str]:
+    """Return the topic label, without holding up the chat if labelling is slow."""
+    if task is None:
+        return None
+    try:
+        return await asyncio.wait_for(task, timeout=2)
+    except asyncio.TimeoutError:
+        return None
 
 
 def _validate_chat_style(style: Any) -> str:
@@ -688,6 +705,11 @@ async def chat_websocket(
 
             msg_start = time.perf_counter()
             first_chunk_ms: Optional[float] = None
+            from_suggestion = data.get("from_suggestion") is True
+            # Label the question while the answer is generated, so the visitor does not wait for it.
+            topic_task = (
+                asyncio.create_task(ai_service.classify_chat_topic(content)) if posthog_client else None
+            )
 
             async def chunk_callback(delta: str, _msg_start: float = msg_start) -> None:
                 nonlocal first_chunk_ms
@@ -713,16 +735,20 @@ async def chat_websocket(
                     )
 
                 await websocket.send_json({"type": "result", "message": response_text})
+                total_ms = (time.perf_counter() - msg_start) * 1000
                 _track_chat_message(
                     distinct_id, client_ip, owner, repo, messages_processed, style, "success",
-                    first_chunk_ms, (time.perf_counter() - msg_start) * 1000, len(response_text),
+                    first_chunk_ms, total_ms, len(response_text),
+                    topic=await _finished_topic(topic_task), from_suggestion=from_suggestion,
                 )
             except Exception as e:
                 utils.logger.exception("Chat pipeline error for %s/%s from %s: %s", owner, repo, client_ip, e)
                 await websocket.send_json({"type": "error", "detail": _user_facing_error(str(e))})
+                total_ms = (time.perf_counter() - msg_start) * 1000
                 _track_chat_message(
                     distinct_id, client_ip, owner, repo, messages_processed, style, f"error:{type(e).__name__}",
-                    first_chunk_ms, (time.perf_counter() - msg_start) * 1000, 0,
+                    first_chunk_ms, total_ms, 0,
+                    topic=await _finished_topic(topic_task), from_suggestion=from_suggestion,
                 )
     except WebSocketDisconnect:
         utils.logger.info("Chat WebSocket disconnected: %s/%s from %s", owner, repo, client_ip)

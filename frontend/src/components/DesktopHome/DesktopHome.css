@@ -212,6 +212,11 @@
   text-align: center;
 }
 
+.dh-error a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .dh-examples {
   margin-top: 32px;
   text-align: center;

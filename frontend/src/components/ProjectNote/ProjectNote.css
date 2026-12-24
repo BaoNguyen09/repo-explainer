@@ -1,0 +1,17 @@
+.project-note {
+  max-width: 460px;
+  margin: 28px auto 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.project-note a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.project-note a:hover {
+  color: var(--color-accent-hover);
+}

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { DISCORD_URL } from '../../config/links';
 import { FiArrowRight } from 'react-icons/fi';
+import { ProjectNote } from '../ProjectNote';
 import { UsageNotice } from '../UsageNotice';
 import githubIcon from '../../assets/github.svg';
 import { formatCreatedLabel, listRecentRepos } from '../../utils/repoStorage';
@@ -209,6 +210,8 @@ export function DesktopHome({ theme, onToggleTheme, error, defaultQuery, onSubmi
               </div>
             </div>
           )}
+
+          <ProjectNote />
         </div>
       </div>
 
